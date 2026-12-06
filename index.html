@@ -1,0 +1,337 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>IPA Pro Store</title>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <style>
+        :root {
+            --bg: #000000;
+            --card: #1c1c1e;
+            --text: #ffffff;
+            --subtext: #8e8e93;
+            --accent: #0a84ff;
+            --green: #30d158;
+            --red: #ff453a;
+            --btn-bg: #2c2c2e;
+        }
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", sans-serif; }
+        body { background: var(--bg); color: var(--text); padding: 16px; max-width: 600px; margin: 0 auto; padding-bottom: 60px; }
+
+        header { display: flex; justify-content: space-between; align-items: center; padding: 10px 0 18px; }
+        h1 { font-size: 28px; font-weight: 800; letter-spacing: -0.5px; }
+        .admin-toggle { background: var(--card); color: var(--subtext); border: none; padding: 8px 14px; border-radius: 12px; font-size: 13px; font-weight: 600; cursor: pointer; }
+
+        /* Safari ogohlantirishi */
+        .alert {
+            background: rgba(255, 159, 10, 0.15);
+            border: 1px solid #ff9f0a;
+            color: #ff9f0a;
+            padding: 12px;
+            border-radius: 12px;
+            font-size: 13px;
+            margin-bottom: 16px;
+            display: none;
+        }
+
+        /* DNS Banner */
+        .dns-card {
+            background: linear-gradient(135deg, #1c1c1e, #122436);
+            border: 1px solid #2c3e50;
+            padding: 16px;
+            border-radius: 16px;
+            margin-bottom: 18px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+        }
+        .dns-info h3 { font-size: 16px; color: #fff; }
+        .dns-info p { font-size: 12px; color: var(--subtext); margin-top: 3px; }
+        .dns-btn {
+            background: var(--green);
+            color: #000;
+            border: none;
+            padding: 10px 14px;
+            border-radius: 12px;
+            font-weight: 700;
+            font-size: 13px;
+            cursor: pointer;
+            flex-shrink: 0;
+        }
+        .dns-btn:active { opacity: 0.7; }
+
+        /* Admin Panel */
+        #adminPanel {
+            display: none;
+            background: var(--card);
+            padding: 16px;
+            border-radius: 16px;
+            margin-bottom: 20px;
+            border: 1px solid #3a3a3c;
+        }
+        #adminPanel h3 { margin-bottom: 12px; font-size: 17px; }
+        .input-group { display: flex; flex-direction: column; gap: 10px; }
+        input {
+            width: 100%;
+            background: var(--btn-bg);
+            border: 1px solid #3a3a3c;
+            padding: 12px;
+            border-radius: 10px;
+            color: #fff;
+            font-size: 14px;
+            outline: none;
+        }
+        .save-btn { background: var(--accent); color: #fff; border: none; padding: 12px; border-radius: 10px; font-weight: 700; font-size: 15px; cursor: pointer; }
+        .save-btn:active { opacity: 0.7; }
+
+        /* Qidiruv va Ro'yxat */
+        .search-box { margin-bottom: 16px; border: none; background: var(--card); }
+        .app-list { display: flex; flex-direction: column; gap: 12px; }
+        .app-card {
+            background: var(--card);
+            padding: 14px;
+            border-radius: 16px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+        }
+        .app-icon { width: 56px; height: 56px; border-radius: 14px; object-fit: cover; background: var(--btn-bg); flex-shrink: 0; }
+        .app-info { flex: 1; min-width: 0; }
+        .app-title { font-size: 16px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .app-meta { font-size: 13px; color: var(--subtext); margin-top: 3px; }
+        .actions { display: flex; gap: 8px; align-items: center; }
+        .install-btn {
+            background: var(--btn-bg);
+            color: var(--accent);
+            text-decoration: none;
+            font-weight: 700;
+            font-size: 14px;
+            padding: 8px 16px;
+            border-radius: 20px;
+            transition: 0.2s;
+        }
+        .install-btn:active { opacity: 0.6; transform: scale(0.96); }
+        .del-btn {
+            background: rgba(255, 69, 58, 0.15);
+            color: var(--red);
+            border: none;
+            padding: 8px 10px;
+            border-radius: 12px;
+            font-size: 13px;
+            cursor: pointer;
+            display: none;
+        }
+        body.admin-mode .del-btn { display: block; }
+    </style>
+</head>
+<body>
+
+    <header>
+        <h1>IPA Pro</h1>
+        <button class="admin-toggle" onclick="toggleAdmin()">⚙️ Admin</button>
+    </header>
+
+    <div id="safariAlert" class="alert">
+        ⚠️ Ilovalarni o'rnatish uchun ushbu saytni iPhone'dagi <b>Safari</b> brauzerida oching!
+    </div>
+
+    <!-- DNS Anti-Revoke Bloki -->
+    <div class="dns-card">
+        <div class="dns-info">
+            <h3>🛡️ Anti-Revoke DNS</h3>
+            <p>Sertifikatlar bloklanishidan (Revoke) himoya profili</p>
+        </div>
+        <button class="dns-btn" onclick="downloadDNS()">DNS Yuklash</button>
+    </div>
+
+    <!-- Admin Panel -->
+    <div id="adminPanel">
+        <h3>Yangi imzolangan IPA qo'shish</h3>
+        <div class="input-group">
+            <input type="text" id="appName" placeholder="Ilova nomi (masalan: ESign)">
+            <input type="text" id="appVersion" placeholder="Versiyasi (masalan: v5.0.2)">
+            <input type="text" id="appSize" placeholder="Hajmi (masalan: 38 MB)">
+            <input type="text" id="appBundle" placeholder="Bundle ID (masalan: com.esign.app)">
+            <input type="url" id="appIpaUrl" placeholder="Direct .IPA havolasi (https://...)">
+            <input type="url" id="appIconUrl" placeholder="Ilova rasmi havolasi (https://...)">
+            <button class="save-btn" onclick="addApp()">Katalogga qo'shish</button>
+        </div>
+    </div>
+
+    <input type="text" id="searchInput" class="search-box" placeholder="Ilova qidirish...">
+    <div id="appList" class="app-list">Yuklanmoqda...</div>
+
+    <script>
+        // 1. SUPABASE SOZLAMALARI
+        const SUPABASE_URL = "https://kaxvhyxcccruagobfmrz.supabase.co";
+        const SUPABASE_KEY = "SIZNING_ANON_PUBLIC_KALITINGIZ";
+        const ADMIN_PASSWORD = "1234"; // Admin panel paroli
+
+        const supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+        let allApps = [];
+
+        // Safari brauzerini tekshirish
+        const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent);
+        const isSafari = /^((?!chrome|android|crios|fxios).)*safari/i.test(navigator.userAgent);
+        if (!isIOS || !isSafari) {
+            document.getElementById("safariAlert").style.display = "block";
+        }
+
+        // Bazadan ilovalarni olish
+        async function fetchApps() {
+            const { data, error } = await supabase
+                .from('ipa_apps')
+                .select('*')
+                .order('created_at', { ascending: false });
+
+            if (error) {
+                document.getElementById('appList').innerHTML = "<p style='color:#ff453a;'>Xatolik: " + error.message + "</p>";
+                return;
+            }
+            allApps = data;
+            renderApps();
+        }
+
+        // Ilovalarni ekranga chiqarish
+        function renderApps(filter = "") {
+            const listEl = document.getElementById('appList');
+            listEl.innerHTML = "";
+            const origin = window.location.origin;
+
+            const filtered = allApps.filter(a => a.name.toLowerCase().includes(filter.toLowerCase()));
+
+            if (filtered.length === 0) {
+                listEl.innerHTML = "<p style='color:#8e8e93; text-align:center; padding:20px;'>Hozircha ilovalar yo'q</p>";
+                return;
+            }
+
+            filtered.forEach(app => {
+                const plistUrl = `${origin}/api/plist?name=${encodeURIComponent(app.name)}&version=${encodeURIComponent(app.version)}&bundle_id=${encodeURIComponent(app.bundle_id)}&ipa_url=${encodeURIComponent(app.ipa_url)}`;
+                const itmsLink = `itms-services://?action=download-manifest&url=${encodeURIComponent(plistUrl)}`;
+
+                listEl.innerHTML += `
+                    <div class="app-card">
+                        <img class="app-icon" src="${app.icon_url}" onerror="this.src='https://via.placeholder.com/60/2c2c2e/ffffff?text=IPA'">
+                        <div class="app-info">
+                            <div class="app-title">${app.name}</div>
+                            <div class="app-meta">${app.version} • ${app.size}</div>
+                        </div>
+                        <div class="actions">
+                            <a class="install-btn" href="${itmsLink}">O'rnatish</a>
+                            <button class="del-btn" onclick="deleteApp(${app.id})">🗑️</button>
+                        </div>
+                    </div>
+                `;
+            });
+        }
+
+        // Admin panelni ochish/yopish
+        function toggleAdmin() {
+            const panel = document.getElementById('adminPanel');
+            if (panel.style.display === 'block') {
+                panel.style.display = 'none';
+                document.body.classList.remove('admin-mode');
+                return;
+            }
+            const pass = prompt("Admin parolini kiriting:");
+            if (pass === ADMIN_PASSWORD) {
+                panel.style.display = 'block';
+                document.body.classList.add('admin-mode');
+            } else if (pass !== null) {
+                alert("Parol noto'g'ri!");
+            }
+        }
+
+        // Yangi ilova qo'shish
+        async function addApp() {
+            const name = document.getElementById('appName').value.trim();
+            const version = document.getElementById('appVersion').value.trim() || "v1.0";
+            const size = document.getElementById('appSize').value.trim() || "Noma'lum";
+            const bundle_id = document.getElementById('appBundle').value.trim() || "com.ipapro.app";
+            const ipa_url = document.getElementById('appIpaUrl').value.trim();
+            const icon_url = document.getElementById('appIconUrl').value.trim() || "https://via.placeholder.com/60";
+
+            if (!name || !ipa_url) return alert("Ilova nomi va Direct .IPA havolasini kiriting!");
+
+            const { error } = await supabase.from('ipa_apps').insert([{
+                name, version, size, bundle_id, ipa_url, icon_url
+            }]);
+
+            if (error) {
+                alert("Xatolik: " + error.message);
+            } else {
+                alert("Ilova muvaffaqiyatli qo'shildi!");
+                document.querySelectorAll('#adminPanel input').forEach(i => i.value = "");
+                fetchApps();
+            }
+        }
+
+        // Ilovani o'chirish
+        async function deleteApp(id) {
+            if (!confirm("Rostdan ham o'chirmoqchimisiz?")) return;
+            await supabase.from('ipa_apps').delete().eq('id', id);
+            fetchApps();
+        }
+
+        // DNS Anti-Revoke (.mobileconfig) faylini yaratib yuklab berish
+        function downloadDNS() {
+            const mobileconfig = `<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>PayloadContent</key>
+    <array>
+        <dict>
+            <key>DNSSettings</key>
+            <dict>
+                <key>DNSProtocol</key>
+                <string>HTTPS</string>
+                <key>ServerURL</key>
+                <string>https://dns.nextdns.io/42a1b2</string>
+            </dict>
+            <key>PayloadDescription</key>
+            <string>Apple OCSP Revoke serverlarini bloklovchi DNS</string>
+            <key>PayloadDisplayName</key>
+            <string>Anti-Revoke DNS</string>
+            <key>PayloadIdentifier</key>
+            <string>com.antirevoke.dns.settings</string>
+            <key>PayloadType</key>
+            <string>com.apple.dnsSettings.managed</string>
+            <key>PayloadUUID</key>
+            <string>A1B2C3D4-E5F6-7890-ABCD-1234567890AB</string>
+            <key>PayloadVersion</key>
+            <integer>1</integer>
+        </dict>
+    </array>
+    <key>PayloadDisplayName</key>
+    <string>iOS Anti-Revoke DNS</string>
+    <key>PayloadIdentifier</key>
+    <string>com.antirevoke.profile</string>
+    <key>PayloadRemovalDisallowed</key>
+    <false/>
+    <key>PayloadType</key>
+    <string>Configuration</string>
+    <key>PayloadUUID</key>
+    <string>F1E2D3C4-B5A6-0987-6543-210FEDCBA987</string>
+    <key>PayloadVersion</key>
+    <integer>1</integer>
+</dict>
+</plist>`;
+
+            const blob = new Blob([mobileconfig], { type: 'application/x-apple-aspen-config' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = 'AntiRevoke_DNS.mobileconfig';
+            a.click();
+            URL.revokeObjectURL(url);
+        }
+
+        document.getElementById('searchInput').addEventListener('input', (e) => renderApps(e.target.value));
+        fetchApps();
+    </script>
+</body>
+</html>
