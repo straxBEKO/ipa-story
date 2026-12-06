@@ -80,6 +80,14 @@
             font-size: 14px;
             outline: none;
         }
+        .key-box {
+            background: rgba(10, 132, 255, 0.1);
+            border: 1px solid #0a84ff;
+            padding: 12px;
+            border-radius: 12px;
+            margin-bottom: 14px;
+        }
+        .key-box p { font-size: 12px; color: #8e8e93; margin-bottom: 8px; }
         .file-label {
             display: block;
             background: var(--btn-bg);
@@ -161,8 +169,17 @@
         </div>
     </div>
 
-    <!-- Admin Panel (Fayl yuklash bilan) -->
+    <!-- Admin Panel -->
     <div id="adminPanel">
+        <!-- Supabase API kalitini sozlash -->
+        <div class="key-box">
+            <p>🔑 <b>Supabase API Key (eyJ... bilan boshlanuvchi anon/public kalit):</b></p>
+            <div class="row-group">
+                <input type="text" id="sbKeyInput" placeholder="eyJhbGciOiJIUzI1NiIsInR5cCI6...">
+                <button type="button" class="save-btn" onclick="saveApiKey()">Saqlash</button>
+            </div>
+        </div>
+
         <h3>Papkadan imzolangan IPA yuklash</h3>
         <div class="input-group">
             <label class="file-label" for="ipaFileInput" id="fileLabelText">
@@ -170,9 +187,9 @@
             </label>
             <input type="file" id="ipaFileInput" accept=".ipa" style="display:none;" onchange="updateFileName()">
             
-            <input type="text" id="appName" placeholder="Ilova nomi (masalan: ESign)">
-            <input type="text" id="appVersion" placeholder="Versiyasi (masalan: v5.0.2)">
-            <input type="text" id="appBundle" placeholder="Bundle ID (ixtiyoriy: com.esign.app)">
+            <input type="text" id="appName" placeholder="Ilova nomi (masalan: Filza)">
+            <input type="text" id="appVersion" placeholder="Versiyasi (masalan: v4.0.1)">
+            <input type="text" id="appBundle" placeholder="Bundle ID (ixtiyoriy: com.tigisoftware.Filza)">
             <input type="url" id="appIconUrl" placeholder="Ilova rasmi havolasi (ixtiyoriy)">
             
             <button type="button" class="save-btn" id="uploadBtn" onclick="uploadAndAddApp()">Yuklash va Katalogga qo'shish</button>
@@ -184,16 +201,34 @@
 
     <script>
         const SUPABASE_URL = "https://kaxvhyxcccruagobfmrz.supabase.co";
-        const SUPABASE_KEY = "SIZNING_ANON_PUBLIC_KALITINGIZ";
+        // Agar xohlasangiz pastdagi qo'shtirnoq ichiga kalitni yozishingiz mumkin, yoki Admin paneldan saqlang:
+        let SUPABASE_KEY = localStorage.getItem("saved_sb_key") || "BU_YERGA_EYJ_BILAN_BOSHLANUVCHI_KALITNI_QOYING";
         const ADMIN_PASSWORD = "1234";
 
         let sbClient = null;
-        if (window.supabase) {
-            sbClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
-        }
-
         let allApps = [];
         let isAdminLogged = false;
+
+        function initSupabase() {
+            if (window.supabase && SUPABASE_KEY && SUPABASE_KEY.startsWith("eyJ")) {
+                sbClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+                document.getElementById('sbKeyInput').value = SUPABASE_KEY;
+                fetchApps();
+            } else {
+                document.getElementById('appList').innerHTML = "<p style='color:#ff9f0a; text-align:center; padding:15px;'>⚠️ ⚙️ Admin tugmasini bosib (parol: 1234), Supabase <b>eyJ...</b> kalitingizni kiriting.</p>";
+            }
+        }
+
+        function saveApiKey() {
+            const val = document.getElementById('sbKeyInput').value.trim();
+            if (!val.startsWith("eyJ")) {
+                return alert("Xato! Kalit 'eyJ' harflari bilan boshlanishi kerak. Supabase -> Project Settings -> API -> anon public qismidan nusxalang.");
+            }
+            localStorage.setItem("saved_sb_key", val);
+            SUPABASE_KEY = val;
+            alert("✅ API kalit muvaffaqiyatli saqlandi!");
+            initSupabase();
+        }
 
         const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent);
         const isSafari = /^((?!chrome|android|crios|fxios).)*safari/i.test(navigator.userAgent);
@@ -209,7 +244,6 @@
                 const sizeMB = (file.size / (1024 * 1024)).toFixed(1);
                 label.innerText = `✅ Tanlandi: ${file.name} (${sizeMB} MB)`;
                 
-                // Agar ilova nomi bo'sh bo'lsa, fayl nomini avtomatik yozadi
                 const nameInput = document.getElementById('appName');
                 if (!nameInput.value) {
                     nameInput.value = file.name.replace(/\.ipa$/i, '');
@@ -219,6 +253,8 @@
 
         async function fetchApps() {
             const listEl = document.getElementById('appList');
+            if (!sbClient) return;
+
             const { data, error } = await sbClient
                 .from('ipa_apps')
                 .select('*')
@@ -288,6 +324,8 @@
         }
 
         async function uploadAndAddApp() {
+            if (!sbClient) return alert("Avval tepada Supabase API kalitini (eyJ...) kiritib Saqlash tugmasini bosing!");
+
             const fileInput = document.getElementById('ipaFileInput');
             const name = document.getElementById('appName').value.trim();
             const version = document.getElementById('appVersion').value.trim() || "v1.0";
@@ -295,19 +333,17 @@
             const icon_url = document.getElementById('appIconUrl').value.trim() || "https://via.placeholder.com/60/2c2c2e/ffffff?text=IPA";
             const btn = document.getElementById('uploadBtn');
 
-            if (fileInput.files.length === 0) return alert("Avval kompyuterdan .IPA faylni tanlang!");
+            if (fileInput.files.length === 0) return alert("Avval papkadan .IPA faylni tanlang!");
             if (!name) return alert("Ilova nomini kiriting!");
 
             const file = fileInput.files[0];
             const size = (file.size / (1024 * 1024)).toFixed(1) + " MB";
-            // Fayl nomini xavfsiz formatga keltirish
             const cleanFileName = Date.now() + "_" + file.name.replace(/[^a-zA-Z0-9._-]/g, '');
 
             btn.disabled = true;
             btn.innerText = "⏳ Fayl bulutga yuklanmoqda... Kuting";
 
-            // 1. Faylni Supabase Storage (ipas bucket) ga yuklash
-            const { data: uploadData, error: uploadError } = await sbClient.storage
+            const { error: uploadError } = await sbClient.storage
                 .from('ipas')
                 .upload(cleanFileName, file, {
                     cacheControl: '3600',
@@ -320,14 +356,12 @@
                 return alert("Fayl yuklashda xatolik: " + uploadError.message);
             }
 
-            // 2. Yuklangan faylning Public havolasini olish
             const { data: publicUrlData } = sbClient.storage
                 .from('ipas')
                 .getPublicUrl(cleanFileName);
 
             const ipa_url = publicUrlData.publicUrl;
 
-            // 3. Ma'lumotlar bazasiga saqlash
             btn.innerText = "⏳ Katalogga saqlanmoqda...";
             const { error: dbError } = await sbClient.from('ipa_apps').insert([{
                 name, version, size, bundle_id, ipa_url, icon_url
@@ -340,7 +374,11 @@
                 alert("Bazaga yozishda xatolik: " + dbError.message);
             } else {
                 alert("✅ Tayyor! Ilova yuklandi va katalogga qo'shildi.");
-                document.querySelectorAll('#adminPanel input').forEach(i => i.value = "");
+                document.getElementById('ipaFileInput').value = "";
+                document.getElementById('appName').value = "";
+                document.getElementById('appVersion').value = "";
+                document.getElementById('appBundle').value = "";
+                document.getElementById('appIconUrl').value = "";
                 document.getElementById('fileLabelText').innerText = "📁 Kompyuter yoki telefondan .IPA fayl tanlang";
                 fetchApps();
             }
@@ -406,7 +444,7 @@
         }
 
         document.getElementById('searchInput').addEventListener('input', (e) => renderApps(e.target.value));
-        fetchApps();
+        initSupabase();
     </script>
 </body>
 </html>
