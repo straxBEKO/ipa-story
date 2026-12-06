@@ -22,7 +22,6 @@
         header { display: flex; justify-content: space-between; align-items: center; padding: 10px 0 18px; }
         h1 { font-size: 28px; font-weight: 800; letter-spacing: -0.5px; }
         .admin-toggle { background: var(--card); color: var(--subtext); border: 1px solid #2c2c2e; padding: 8px 14px; border-radius: 12px; font-size: 13px; font-weight: 600; cursor: pointer; }
-        .admin-toggle:active { opacity: 0.6; }
 
         .alert {
             background: rgba(255, 159, 10, 0.15);
@@ -60,7 +59,6 @@
             flex-shrink: 0;
         }
 
-        /* Parol va Admin Panel */
         #loginBox, #adminPanel {
             display: none;
             background: var(--card);
@@ -82,8 +80,20 @@
             font-size: 14px;
             outline: none;
         }
+        .file-label {
+            display: block;
+            background: var(--btn-bg);
+            border: 1px dashed #0a84ff;
+            padding: 14px;
+            border-radius: 10px;
+            text-align: center;
+            color: var(--accent);
+            font-weight: 600;
+            font-size: 14px;
+            cursor: pointer;
+        }
         .save-btn { background: var(--accent); color: #fff; border: none; padding: 12px 18px; border-radius: 10px; font-weight: 700; font-size: 14px; cursor: pointer; flex-shrink: 0; }
-        .save-btn:active { opacity: 0.7; }
+        .save-btn:disabled { opacity: 0.5; cursor: not-allowed; }
 
         .search-box { margin-bottom: 16px; border: none; background: var(--card); }
         .app-list { display: flex; flex-direction: column; gap: 12px; }
@@ -151,17 +161,21 @@
         </div>
     </div>
 
-    <!-- Admin Panel -->
+    <!-- Admin Panel (Fayl yuklash bilan) -->
     <div id="adminPanel">
-        <h3>Yangi imzolangan IPA qo'shish</h3>
+        <h3>Papkadan imzolangan IPA yuklash</h3>
         <div class="input-group">
+            <label class="file-label" for="ipaFileInput" id="fileLabelText">
+                📁 Kompyuter yoki telefondan .IPA fayl tanlang
+            </label>
+            <input type="file" id="ipaFileInput" accept=".ipa" style="display:none;" onchange="updateFileName()">
+            
             <input type="text" id="appName" placeholder="Ilova nomi (masalan: ESign)">
             <input type="text" id="appVersion" placeholder="Versiyasi (masalan: v5.0.2)">
-            <input type="text" id="appSize" placeholder="Hajmi (masalan: 38 MB)">
-            <input type="text" id="appBundle" placeholder="Bundle ID (masalan: com.esign.app)">
-            <input type="url" id="appIpaUrl" placeholder="Direct .IPA havolasi (https://...)">
-            <input type="url" id="appIconUrl" placeholder="Ilova rasmi havolasi (https://...)">
-            <button type="button" class="save-btn" onclick="addApp()">Katalogga qo'shish</button>
+            <input type="text" id="appBundle" placeholder="Bundle ID (ixtiyoriy: com.esign.app)">
+            <input type="url" id="appIconUrl" placeholder="Ilova rasmi havolasi (ixtiyoriy)">
+            
+            <button type="button" class="save-btn" id="uploadBtn" onclick="uploadAndAddApp()">Yuklash va Katalogga qo'shish</button>
         </div>
     </div>
 
@@ -187,12 +201,24 @@
             document.getElementById("safariAlert").style.display = "block";
         }
 
+        function updateFileName() {
+            const fileInput = document.getElementById('ipaFileInput');
+            const label = document.getElementById('fileLabelText');
+            if (fileInput.files.length > 0) {
+                const file = fileInput.files[0];
+                const sizeMB = (file.size / (1024 * 1024)).toFixed(1);
+                label.innerText = `✅ Tanlandi: ${file.name} (${sizeMB} MB)`;
+                
+                // Agar ilova nomi bo'sh bo'lsa, fayl nomini avtomatik yozadi
+                const nameInput = document.getElementById('appName');
+                if (!nameInput.value) {
+                    nameInput.value = file.name.replace(/\.ipa$/i, '');
+                }
+            }
+        }
+
         async function fetchApps() {
             const listEl = document.getElementById('appList');
-            if (!sbClient) {
-                listEl.innerHTML = "<p style='color:#ff453a;'>Supabase kutubxonasi yuklanmadi. Internetni tekshiring.</p>";
-                return;
-            }
             const { data, error } = await sbClient
                 .from('ipa_apps')
                 .select('*')
@@ -261,25 +287,61 @@
             }
         }
 
-        async function addApp() {
+        async function uploadAndAddApp() {
+            const fileInput = document.getElementById('ipaFileInput');
             const name = document.getElementById('appName').value.trim();
             const version = document.getElementById('appVersion').value.trim() || "v1.0";
-            const size = document.getElementById('appSize').value.trim() || "Noma'lum";
             const bundle_id = document.getElementById('appBundle').value.trim() || "com.ipapro.app";
-            const ipa_url = document.getElementById('appIpaUrl').value.trim();
-            const icon_url = document.getElementById('appIconUrl').value.trim() || "https://via.placeholder.com/60";
+            const icon_url = document.getElementById('appIconUrl').value.trim() || "https://via.placeholder.com/60/2c2c2e/ffffff?text=IPA";
+            const btn = document.getElementById('uploadBtn');
 
-            if (!name || !ipa_url) return alert("Ilova nomi va Direct .IPA havolasini kiriting!");
+            if (fileInput.files.length === 0) return alert("Avval kompyuterdan .IPA faylni tanlang!");
+            if (!name) return alert("Ilova nomini kiriting!");
 
-            const { error } = await sbClient.from('ipa_apps').insert([{
+            const file = fileInput.files[0];
+            const size = (file.size / (1024 * 1024)).toFixed(1) + " MB";
+            // Fayl nomini xavfsiz formatga keltirish
+            const cleanFileName = Date.now() + "_" + file.name.replace(/[^a-zA-Z0-9._-]/g, '');
+
+            btn.disabled = true;
+            btn.innerText = "⏳ Fayl bulutga yuklanmoqda... Kuting";
+
+            // 1. Faylni Supabase Storage (ipas bucket) ga yuklash
+            const { data: uploadData, error: uploadError } = await sbClient.storage
+                .from('ipas')
+                .upload(cleanFileName, file, {
+                    cacheControl: '3600',
+                    upsert: false
+                });
+
+            if (uploadError) {
+                btn.disabled = false;
+                btn.innerText = "Yuklash va Katalogga qo'shish";
+                return alert("Fayl yuklashda xatolik: " + uploadError.message);
+            }
+
+            // 2. Yuklangan faylning Public havolasini olish
+            const { data: publicUrlData } = sbClient.storage
+                .from('ipas')
+                .getPublicUrl(cleanFileName);
+
+            const ipa_url = publicUrlData.publicUrl;
+
+            // 3. Ma'lumotlar bazasiga saqlash
+            btn.innerText = "⏳ Katalogga saqlanmoqda...";
+            const { error: dbError } = await sbClient.from('ipa_apps').insert([{
                 name, version, size, bundle_id, ipa_url, icon_url
             }]);
 
-            if (error) {
-                alert("Xatolik: " + error.message);
+            btn.disabled = false;
+            btn.innerText = "Yuklash va Katalogga qo'shish";
+
+            if (dbError) {
+                alert("Bazaga yozishda xatolik: " + dbError.message);
             } else {
-                alert("Ilova muvaffaqiyatli qo'shildi!");
+                alert("✅ Tayyor! Ilova yuklandi va katalogga qo'shildi.");
                 document.querySelectorAll('#adminPanel input').forEach(i => i.value = "");
+                document.getElementById('fileLabelText').innerText = "📁 Kompyuter yoki telefondan .IPA fayl tanlang";
                 fetchApps();
             }
         }
