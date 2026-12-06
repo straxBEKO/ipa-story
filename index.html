@@ -80,14 +80,6 @@
             font-size: 14px;
             outline: none;
         }
-        .key-box {
-            background: rgba(10, 132, 255, 0.1);
-            border: 1px solid #0a84ff;
-            padding: 12px;
-            border-radius: 12px;
-            margin-bottom: 14px;
-        }
-        .key-box p { font-size: 12px; color: #8e8e93; margin-bottom: 8px; }
         .file-label {
             display: block;
             background: var(--btn-bg);
@@ -164,22 +156,13 @@
     <div id="loginBox">
         <h3>Admin panelga kirish</h3>
         <div class="row-group">
-            <input type="password" id="adminPassInput" placeholder="Parolni kiriting (1234)">
+            <input type="password" id="adminPassInput" placeholder="Parolni kiriting" autocomplete="off">
             <button type="button" class="save-btn" onclick="checkAdminPass()">Kirish</button>
         </div>
     </div>
 
     <!-- Admin Panel -->
     <div id="adminPanel">
-        <!-- Supabase API kalitini sozlash -->
-        <div class="key-box">
-            <p>🔑 <b>Supabase API Key (eyJ... bilan boshlanuvchi anon/public kalit):</b></p>
-            <div class="row-group">
-                <input type="text" id="sbKeyInput" placeholder="eyJhbGciOiJIUzI1NiIsInR5cCI6...">
-                <button type="button" class="save-btn" onclick="saveApiKey()">Saqlash</button>
-            </div>
-        </div>
-
         <h3>Papkadan imzolangan IPA yuklash</h3>
         <div class="input-group">
             <label class="file-label" for="ipaFileInput" id="fileLabelText">
@@ -201,34 +184,12 @@
 
     <script>
         const SUPABASE_URL = "https://kaxvhyxcccruagobfmrz.supabase.co";
-        // Agar xohlasangiz pastdagi qo'shtirnoq ichiga kalitni yozishingiz mumkin, yoki Admin paneldan saqlang:
-        let SUPABASE_KEY = localStorage.getItem("saved_sb_key") || "BU_YERGA_EYJ_BILAN_BOSHLANUVCHI_KALITNI_QOYING";
-        const ADMIN_PASSWORD = "1234";
+        const SUPABASE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImtheHZoeXhjY2NydWFnb2JmbXJ6Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY1NzQ4MTQsImV4cCI6MjExMjE1MDgxNH0.xkfxXPICPcTV9hgDbjToKwA4Ft5mhAA26KQcO5C-Krs";
+        const ADMIN_PASSWORD = "softsoft12";
 
-        let sbClient = null;
+        const sbClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
         let allApps = [];
         let isAdminLogged = false;
-
-        function initSupabase() {
-            if (window.supabase && SUPABASE_KEY && SUPABASE_KEY.startsWith("eyJ")) {
-                sbClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
-                document.getElementById('sbKeyInput').value = SUPABASE_KEY;
-                fetchApps();
-            } else {
-                document.getElementById('appList').innerHTML = "<p style='color:#ff9f0a; text-align:center; padding:15px;'>⚠️ ⚙️ Admin tugmasini bosib (parol: 1234), Supabase <b>eyJ...</b> kalitingizni kiriting.</p>";
-            }
-        }
-
-        function saveApiKey() {
-            const val = document.getElementById('sbKeyInput').value.trim();
-            if (!val.startsWith("eyJ")) {
-                return alert("Xato! Kalit 'eyJ' harflari bilan boshlanishi kerak. Supabase -> Project Settings -> API -> anon public qismidan nusxalang.");
-            }
-            localStorage.setItem("saved_sb_key", val);
-            SUPABASE_KEY = val;
-            alert("✅ API kalit muvaffaqiyatli saqlandi!");
-            initSupabase();
-        }
 
         const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent);
         const isSafari = /^((?!chrome|android|crios|fxios).)*safari/i.test(navigator.userAgent);
@@ -253,8 +214,6 @@
 
         async function fetchApps() {
             const listEl = document.getElementById('appList');
-            if (!sbClient) return;
-
             const { data, error } = await sbClient
                 .from('ipa_apps')
                 .select('*')
@@ -312,20 +271,24 @@
         }
 
         function checkAdminPass() {
-            const pass = document.getElementById('adminPassInput').value;
-            if (pass === ADMIN_PASSWORD) {
+            const passInput = document.getElementById('adminPassInput');
+            if (passInput.value === ADMIN_PASSWORD) {
                 isAdminLogged = true;
+                passInput.value = "";
                 document.getElementById('loginBox').style.display = 'none';
                 document.getElementById('adminPanel').style.display = 'block';
                 document.body.classList.add('admin-mode');
             } else {
                 alert("Parol noto'g'ri!");
+                passInput.value = "";
             }
         }
 
-        async function uploadAndAddApp() {
-            if (!sbClient) return alert("Avval tepada Supabase API kalitini (eyJ...) kiritib Saqlash tugmasini bosing!");
+        document.getElementById('adminPassInput').addEventListener('keypress', function(e) {
+            if (e.key === 'Enter') checkAdminPass();
+        });
 
+        async function uploadAndAddApp() {
             const fileInput = document.getElementById('ipaFileInput');
             const name = document.getElementById('appName').value.trim();
             const version = document.getElementById('appVersion').value.trim() || "v1.0";
@@ -444,7 +407,7 @@
         }
 
         document.getElementById('searchInput').addEventListener('input', (e) => renderApps(e.target.value));
-        initSupabase();
+        fetchApps();
     </script>
 </body>
 </html>
